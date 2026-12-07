@@ -20,11 +20,11 @@ QUOTES = (
 )
 
 
-def duration_label(seconds):
+def duration_label(seconds, *, exact=False):
     hours, remainder = divmod(seconds, 3600)
     minutes, remainder = divmod(remainder, 60)
     if hours:
-        return f"{hours} 小时 {minutes} 分钟"
+        return f"{hours} 小时 {minutes} 分钟" + (f" {remainder} 秒" if exact and remainder else "")
     if minutes:
         return f"{minutes} 分钟" + (f" {remainder} 秒" if remainder else "")
     return f"{remainder} 秒" if remainder else "0 分钟"
@@ -393,9 +393,19 @@ class Bridge(QObject):
             total = sum(seconds for day, seconds in record["days"].items() if day in dates)
             if total:
                 ended = datetime.fromtimestamp(record["ended"])
-                rows.append({"task": record["task"] or "专注", "when": f"{ended.month}月{ended.day}日 {ended:%H:%M}",
-                             "duration": duration_label(total)})
+                name = record["task"] or "专注"
+                full_duration = duration_label(record["seconds"], exact=True)
+                detail = f"{name}\n{ended:%Y-%m-%d %H:%M} · {full_duration}\n删除后会重新计算专注时长。"
+                if len(record["days"]) > 1:
+                    detail += "跨日时长会从对应日期一并扣除。"
+                rows.append({"id": record["id"], "task": name, "when": f"{ended.month}月{ended.day}日 {ended:%H:%M}",
+                             "duration": duration_label(total), "deleteDetail": detail})
         return rows
+
+    @pyqtSlot(str)
+    def deleteRecord(self, record_id):
+        if self._action("delete_record", id=record_id):
+            self.toast.emit("专注记录已删除。")
 
     @pyqtSlot(str)
     def selectRange(self, kind):

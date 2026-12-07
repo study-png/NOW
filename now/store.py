@@ -168,6 +168,8 @@ class Store:
                     self.timer_action(kind, data, timer, now)
                 elif kind in {"add", "toggle", "edit", "delete"}:
                     self.task_action(kind, data)
+                elif kind == "delete_record":
+                    self.delete_record(data.get("id"))
                 elif kind == "setting":
                     key, value = data.get("key"), data.get("value")
                     if key not in ("wallpaper", "sound", "notification") or type(value) is not bool:
@@ -238,6 +240,14 @@ class Store:
             "duration": timer["duration"], "remaining": remaining, "started": None,
             "segments": [], "task": timer["task"], "status": status,
         }
+
+    def delete_record(self, record_id):
+        records = self.state["records"]
+        for index, record in enumerate(records):
+            if record["id"] == record_id:
+                records.pop(index)
+                return
+        raise ValueError("找不到这条专注记录，可能已经删除。")
 
     def task_action(self, kind, data):
         tasks = self.state["tasks"]

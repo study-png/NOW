@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    required property var host
     readonly property bool narrow: width < 712
 
     ColumnLayout {
@@ -158,6 +159,7 @@ Item {
                         }
                         ListView {
                             id: records
+                            objectName: "historyList"
                             anchors.fill: parent
                             clip: true
                             model: now.history
@@ -177,10 +179,23 @@ Item {
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 1
-                                        Text { text: historyRow.modelData.task; color: Tone.ink; font.family: Tone.font; font.pixelSize: 13; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideRight }
+                                        Text { text: historyRow.modelData.task; textFormat: Text.PlainText; color: Tone.ink; font.family: Tone.font; font.pixelSize: 13; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideRight }
                                         Text { text: historyRow.modelData.when; color: Tone.muted; font.family: Tone.font; font.pixelSize: 11 }
                                     }
                                     Text { text: historyRow.modelData.duration; color: Tone.accentInk; font.family: Tone.font; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                    Pill {
+                                        objectName: "deleteRecord_" + historyRow.modelData.id
+                                        glyph: "trash"
+                                        hint: "删除这条专注记录"
+                                        size: 30
+                                        tone: "plain"
+                                        onClicked: {
+                                            const recordId = historyRow.modelData.id
+                                            root.host.confirm("删除这条专注记录？", historyRow.modelData.deleteDetail, "删除", function() {
+                                                now.deleteRecord(recordId)
+                                            })
+                                        }
+                                    }
                                 }
                             }
                         }

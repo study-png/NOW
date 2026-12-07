@@ -203,7 +203,7 @@ ApplicationWindow {
 
                 FocusPage { id: focusPage; host: root }
                 PlanPage { host: root }
-                StatsPage {}
+                StatsPage { host: root }
             }
         }
     }
@@ -495,10 +495,12 @@ ApplicationWindow {
 
     NativeDialog {
         id: confirmDialog
+        onClosed: root.confirmCallback = null
         contentItem: ColumnLayout {
             spacing: 12
             Text {
                 id: confirmDetail
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: Tone.mutedStrong
@@ -507,14 +509,16 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                Pill { text: "取消"; onClicked: confirmDialog.close() }
+                Pill { objectName: "cancelConfirmation"; text: "取消"; onClicked: confirmDialog.close() }
                 Pill {
                     id: confirmButton
+                    objectName: "confirmAction"
                     tone: "danger"
                     onClicked: {
+                        const callback = root.confirmCallback
                         confirmDialog.close()
-                        if (root.confirmCallback)
-                            root.confirmCallback()
+                        if (callback)
+                            callback()
                     }
                 }
             }
