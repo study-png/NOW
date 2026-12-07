@@ -83,12 +83,6 @@ ApplicationWindow {
         enabled: root.immersive && !settingsDialog.visible && !durationDialog.visible && !confirmDialog.visible
         onActivated: root.immersive = false
     }
-    Shortcut {
-        sequence: "Ctrl+Space"
-        enabled: root.page === 0 && !settingsDialog.visible && !durationDialog.visible && !confirmDialog.visible
-        onActivated: now.toggleTimer(focusPage.taskField.text)
-    }
-
     Atmosphere { anchors.fill: parent; quiet: root.immersive }
 
     Item {
