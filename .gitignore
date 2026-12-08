@@ -5,3 +5,5 @@ __pycache__/
 focus.json
 window-position.json
 instance.lock
+build/
+dist/

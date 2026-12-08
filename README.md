@@ -6,7 +6,7 @@
 
 中文意译是 **忘我** 或 **当下**。把最日常的 *NOW* 拆成 *No Other World*。开始学习后，外界的纷扰退到背景里，只剩眼前这一件事。
 
-NOW 是一个基于 Qt Quick 的 Linux 桌面专注工具。计时、界面、计划与本机存储在同一应用进程内运行。
+NOW 是一个基于 Qt Quick 的桌面专注工具，支持 Linux 和 Windows。计时、界面、计划与本机存储在同一应用进程内运行。
 
 ## 功能
 
@@ -32,8 +32,27 @@ sudo apt install python3-pyqt6 python3-pyqt6.qtqml python3-pyqt6.qtquick python3
 
 ## 本机数据与旧版导入
 
-默认数据文件是 `~/.local/share/now-focus/focus.json`，也遵循 `XDG_DATA_HOME`。首次正常启动时，若找到时隅的本机数据，NOW 会复制已有计划、已经结算的专注记录和基础设置，然后写入自己的数据目录。正在进行的倒计时由开启它的旧版继续处理。准备切换时，可等旧版这轮计时结束后再首次打开 NOW。
+默认数据文件在 Windows 上是 `%LOCALAPPDATA%\NOW\focus.json`。在 Linux 上是 `~/.local/share/now-focus/focus.json`，也遵循 `XDG_DATA_HOME`。Linux 首次启动若找到时隅的本机数据，NOW 会导入已保存的计划、专注记录和基础设置。准备切换时，可等旧版这轮计时结算后再首次打开 NOW。
 
-开发或测试使用 `./run.sh --data-dir /绝对路径/now-test`。测试数据独立保存，自动关闭提示音和系统通知，也不会触发旧版导入。
+开发或测试时可给启动命令加 `--data-dir` 指定独立数据目录。测试模式会关闭提示音和系统通知，并跳过旧版导入。
 
-目前实现 Linux 桌面版，数据只保存在本机。
+## 在 Windows 运行和开发
+
+Windows 10（1809 或更新）和 Windows 11 的 x64 版本可使用便携包。打开 [Windows build](https://github.com/study-png/NOW/actions/workflows/windows.yml)，选最近成功的一次运行，下载 `NOW-Windows-x64` 构建产物。解压其中的 `NOW-Windows-x64.zip`，在完整的 `NOW` 文件夹里双击 `NOW.exe`。
+
+从源码运行需要 Python 3.12 x64。在仓库根目录执行以下 PowerShell 命令。
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m now.app
+```
+
+修改源码后，可用以下命令重新生成 `dist\NOW\NOW.exe`。分享时请保留整个 `dist\NOW` 文件夹。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe scripts\build_windows.py
+```
+
+Windows 结束提示音使用系统音，桌面通知通过系统托盘显示，是否弹出取决于 Windows 的通知设置。开启「跟随桌面壁纸」后，NOW 会尝试从 Windows 返回的壁纸文件取色。Windows 和 Linux 均把数据保存在各自本机。

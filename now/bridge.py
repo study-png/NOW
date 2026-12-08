@@ -2,6 +2,7 @@
 import calendar
 from datetime import date, datetime, timedelta
 from math import ceil
+import sys
 
 from PyQt6.QtCore import QObject, QTimer, pyqtProperty, pyqtSignal, pyqtSlot
 
@@ -158,6 +159,14 @@ class Bridge(QObject):
     @pyqtProperty(float, notify=updated)
     def hue(self):
         return float(self._state["wallpaperHue"] or DEFAULT_HUE)
+
+    @pyqtProperty(str, constant=True)
+    def uiFont(self):
+        return "Microsoft YaHei UI" if sys.platform == "win32" else "MiSans"
+
+    @pyqtProperty(str, constant=True)
+    def numberFont(self):
+        return "Segoe UI" if sys.platform == "win32" else "Inter"
 
     @pyqtProperty(str, notify=updated)
     def goal(self):

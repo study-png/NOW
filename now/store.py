@@ -90,10 +90,11 @@ def round_portions(totals):
 
 
 class Store:
-    def __init__(self, path, wall_color=None, notify=True):
+    def __init__(self, path, wall_color=None, notify=True, completion_alert=None):
         self.path = path
         self.wall_color = wall_color
         self.notify = notify
+        self.completion_alert = completion_alert
         self.lock = RLock()
         self.state = default_state()
         if path.is_file():
@@ -283,6 +284,9 @@ class Store:
     def alert(self, timer):
         settings = self.state["settings"]
         note = timer["task"] or "这一段专注已完成。"
+        if self.completion_alert is not None:
+            self.completion_alert(note, sound=settings["sound"], notification=settings["notification"])
+            return
         notify_send = shutil.which("notify-send")
         player = shutil.which("paplay")
         if settings["notification"] and notify_send:

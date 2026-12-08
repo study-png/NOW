@@ -12,8 +12,8 @@ QtObject {
     readonly property color accentDeep: tint(6, 0.74, 0.43)
     readonly property color sky: tint(-16, 0.76, 0.65)
     readonly property color mist: tint(0, 0.78, 0.89)
-    readonly property string font: "MiSans"
-    readonly property string numberFont: "Inter"
+    readonly property string font: now.uiFont
+    readonly property string numberFont: now.numberFont
 
     function tint(offset, saturation, lightness, alpha) {
         let h = (((hue + offset) % 360) + 360) % 360 / 360

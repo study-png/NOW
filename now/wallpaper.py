@@ -4,6 +4,7 @@ import configparser
 import os
 from pathlib import Path
 import subprocess
+import sys
 from threading import Lock
 import time
 from urllib.parse import unquote, urlparse
@@ -15,7 +16,7 @@ PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic"}
 
 
 def user_dir(variable, fallback):
-    return Path(os.environ.get(variable, Path.home() / fallback))
+    return Path(os.environ.get(variable) or Path.home() / fallback)
 
 
 def image_file(value):
@@ -84,6 +85,18 @@ def gnome_wallpaper():
         return None
 
 
+def windows_wallpaper():
+    from ctypes import create_unicode_buffer, windll
+
+    # SPI_GETDESKWALLPAPER returns a Unicode path of at most MAX_PATH characters.
+    buffer = create_unicode_buffer(260)
+    if windll.user32.SystemParametersInfoW(0x0073, len(buffer), buffer, 0) and buffer.value:
+        candidate = Path(buffer.value)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def accent_hue(path):
     with Image.open(path) as image:
         image.thumbnail((90, 90))
@@ -113,7 +126,7 @@ class WallpaperColor:
                 return self.value
             self.next_check = now + 15
             try:
-                path = kde_wallpaper() or gnome_wallpaper()
+                path = windows_wallpaper() if sys.platform == "win32" else kde_wallpaper() or gnome_wallpaper()
                 if path is None:
                     self.signature = self.value = None
                 else:

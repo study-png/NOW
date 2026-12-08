@@ -19,10 +19,10 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.digits = QFont("Inter")
+        self.digits = QFont(bridge.numberFont)
         self.digits.setPixelSize(33)
         self.digits.setWeight(QFont.Weight.DemiBold)
-        self.goal_font = QFont("MiSans")
+        self.goal_font = QFont(bridge.uiFont)
         self.goal_font.setPixelSize(11)
         self.anchor = None
         self.start = QPoint()

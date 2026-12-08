@@ -1,0 +1,45 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'now/**'
+      - 'scripts/**'
+      - 'requirements*.txt'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      QT_QUICK_BACKEND: software
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: 'requirements*.txt'
+      - name: Install dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Verify native Windows interface
+        run: python scripts/check_windows.py
+      - name: Build NOW.exe
+        run: python scripts/build_windows.py
+      - name: Verify bundled executable
+        run: python scripts/check_windows_bundle.py
+      - name: Package Windows x64
+        run: Compress-Archive -Path dist/NOW -DestinationPath dist/NOW-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOW-Windows-x64
+          path: dist/NOW-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30

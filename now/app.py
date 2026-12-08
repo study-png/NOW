@@ -24,13 +24,15 @@ DESKTOP_ID = "now-focus"
 
 
 def locations():
+    if sys.platform == "win32":
+        return user_dir("LOCALAPPDATA", "AppData/Local") / APP_NAME, None
     base = user_dir("XDG_DATA_HOME", ".local/share")
     return base / "now-focus", base / "chengshi-focus" / "focus.json"
 
 
 def import_legacy(source, target):
     """Copy settled records on first launch without opening the old file for writing."""
-    if target.exists() or not source.is_file():
+    if source is None or target.exists() or not source.is_file():
         return
     with source.open(encoding="utf-8") as handle:
         legacy = json.load(handle)
@@ -70,6 +72,9 @@ class Desktop(QObject):
         self.menu.addAction(quit_action)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self._tray_activated)
+        self.tray.messageClicked.connect(self.restore)
+        self.notice_timer = QTimer(self, interval=10000, singleShot=True)
+        self.notice_timer.timeout.connect(self._hide_notice)
         self.hide_overlay_timer = QTimer(self, interval=4200, singleShot=True)
         self.hide_overlay_timer.timeout.connect(self._hide_overlay)
         bridge.floatingRequested.connect(self.show_overlay)
@@ -83,6 +88,23 @@ class Desktop(QObject):
     def _tray_activated(self, reason):
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
             self.restore()
+
+    def _hide_notice(self):
+        if self.main and self.main.isVisible():
+            self.tray.hide()
+
+    def windows_alert(self, note, *, sound, notification):
+        if sound:
+            import winsound
+
+            try:
+                winsound.MessageBeep(winsound.MB_ICONASTERISK)
+            except RuntimeError:
+                QApplication.beep()
+        if notification and self.tray.isSystemTrayAvailable() and self.tray.supportsMessages():
+            self.tray.show()
+            self.tray.showMessage("专注时间到", note, self.tray.icon())
+            self.notice_timer.start()
 
     def show_overlay(self):
         if not self.main or not self.overlay or not self.bridge.active:
@@ -127,6 +149,7 @@ class Desktop(QObject):
 
     def restore(self):
         self.hide_overlay_timer.stop()
+        self.notice_timer.stop()
         self._hide_overlay()
         if self.main:
             if not self.main.isVisible() or self.main.windowState() == Qt.WindowState.WindowMinimized:
@@ -159,7 +182,8 @@ class Seat:
 
     def __init__(self, location):
         self.lock = QLockFile(str(location / "instance.lock"))
-        suffix = sha256(f"{os.getuid()}:{location}".encode()).hexdigest()[:16]
+        owner = str(os.getuid()) if hasattr(os, "getuid") else ""
+        suffix = sha256(f"{owner}:{os.path.normcase(location)}".encode()).hexdigest()[:16]
         self.name = DESKTOP_ID + "-" + suffix
         self.listener = None
 
@@ -205,6 +229,10 @@ def main():
             and os.environ.get("XMODIFIERS") == "@im=fcitx"
             and "QT_IM_MODULES" not in os.environ):
         os.environ.setdefault("QT_IM_MODULE", "fcitx")
+    if sys.platform == "win32":
+        from ctypes import windll
+
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("Now.FocusTimer")
 
     desktop_id = DESKTOP_ID + "-test" if args.data_dir else DESKTOP_ID
     app = QApplication([desktop_id])
@@ -220,7 +248,12 @@ def main():
         database = location / "focus.json"
         if not args.data_dir:
             import_legacy(legacy, database)
-        bridge = Bridge(Store(database, wall_color=WallpaperColor(), notify=not args.data_dir))
+        def notify_windows(note, **options):
+            # The first state read can complete an expired timer before the tray is ready.
+            QTimer.singleShot(0, lambda: desktop.windows_alert(note, **options))
+
+        bridge = Bridge(Store(database, wall_color=WallpaperColor(), notify=not args.data_dir,
+                              completion_alert=notify_windows if sys.platform == "win32" else None))
         desktop = Desktop(bridge, location)
         engine = QQmlApplicationEngine()
         context = engine.rootContext()
