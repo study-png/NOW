@@ -19,8 +19,8 @@ def main():
         "--distpath", str(ROOT / "dist"),
         "--icon", str(ROOT / "now" / "assets" / "now.png"),
         "--hidden-import", "PyQt6.QtQuick",
-        "--add-data", "now/qml:now/qml",
-        "--add-data", "now/assets/now.png:now/assets",
+        "--add-data", f"{ROOT / 'now' / 'qml'}:now/qml",
+        "--add-data", f"{ROOT / 'now' / 'assets' / 'now.png'}:now/assets",
         str(ROOT / "scripts" / "windows_entry.py"),
     ]
     subprocess.run(command, cwd=ROOT, check=True)
