@@ -200,6 +200,11 @@ def main():
     # KDE applies keep-above and window movement to XWayland utility windows.
     if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "") and os.environ.get("DISPLAY"):
         os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+    # On XWayland, Qt Quick needs Fcitx's Qt plugin rather than the default Compose context.
+    if (os.environ.get("QT_QPA_PLATFORM", "").split(":", 1)[0] == "xcb"
+            and os.environ.get("XMODIFIERS") == "@im=fcitx"
+            and "QT_IM_MODULES" not in os.environ):
+        os.environ.setdefault("QT_IM_MODULE", "fcitx")
 
     desktop_id = DESKTOP_ID + "-test" if args.data_dir else DESKTOP_ID
     app = QApplication([desktop_id])
