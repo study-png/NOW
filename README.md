@@ -38,7 +38,7 @@ sudo apt install python3-pyqt6 python3-pyqt6.qtqml python3-pyqt6.qtquick python3
 
 ## 在 Windows 运行和开发
 
-Windows 10（1809 或更新）和 Windows 11 的 x64 版本可使用便携包。打开 [Windows build](https://github.com/study-png/NOW/actions/workflows/windows.yml)，选最近成功的一次运行，下载 `NOW-Windows-x64` 构建产物。解压其中的 `NOW-Windows-x64.zip`，在完整的 `NOW` 文件夹里双击 `NOW.exe`。
+Windows 10（1809 或更新）和 Windows 11 的 x64 版本可使用便携包。下载 [NOW-Windows-x64.zip](https://github.com/study-png/NOW/releases/latest/download/NOW-Windows-x64.zip)，解压后在完整的 `NOW` 文件夹里双击 `NOW.exe`。无需安装 Python。
 
 从源码运行需要 Python 3.12 x64。在仓库根目录执行以下 PowerShell 命令。
 
@@ -56,3 +56,7 @@ py -3.12 -m venv .venv
 ```
 
 Windows 结束提示音使用系统音，桌面通知通过系统托盘显示，是否弹出取决于 Windows 的通知设置。开启「跟随桌面壁纸」后，NOW 会尝试从 Windows 返回的壁纸文件取色。Windows 和 Linux 均把数据保存在各自本机。
+
+## 开源许可
+
+NOW 以 [GNU GPL v3](LICENSE) 发布。Windows 便携包的依赖版本、许可和对应源码入口见 [第三方组件说明](THIRD-PARTY.md)。
