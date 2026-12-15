@@ -2,9 +2,9 @@
 
 NOW 以 [GNU GPL v3](LICENSE) 发布。便携包保留独立的 Qt 动态库和插件，可在 `NOW/_internal/PyQt6/Qt6` 中替换对应组件。包内的 `licenses` 目录提供许可和版权声明。
 
-## v0.1.0 构建与对应源码
+## v0.2.0 构建与对应源码
 
-NOW 的源码和构建脚本随 [v0.1.0](https://github.com/study-png/NOW/releases/tag/v0.1.0) 提供。应用与运行库来自 [Windows 构建记录](https://github.com/study-png/NOW/actions/runs/47987661743)；发行包补充了许可证和本说明。
+NOW 的源码和构建脚本随 [v0.2.0](https://github.com/study-png/NOW/releases/tag/v0.2.0) 提供。应用与运行库来自 [Windows 构建记录](https://github.com/study-png/NOW/actions/runs/49534016725)。发行包补充了许可证和本说明。
 
 | 组件 | 便携包版本 | 对应源码与说明 |
 | --- | --- | --- |
