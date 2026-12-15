@@ -29,6 +29,8 @@ jobs:
           cache-dependency-path: 'requirements*.txt'
       - name: Install dependencies
         run: python -m pip install -r requirements-build.txt
+      - name: Verify timer, task linking and undo
+        run: python scripts/check_sessions.py
       - name: Verify native Windows interface
         run: python scripts/check_windows.py
       - name: Build NOW.exe

@@ -55,7 +55,11 @@ def main():
             assert bridge.addTask("练习中文", True)
             assert bridge.setGoal("每天专注一小时")
             assert bridge.setDuration(2)
-            bridge.toggleTimer("读书")
+            assert bridge.setSetting("dark", True)
+            assert bridge.set_overlay_opacity(50)
+            task = bridge.todayTasks[0]
+            assert bridge.selectTask(task["id"], task["name"])
+            bridge.toggleTimer(bridge.taskTitle)
             assert bridge.status == "running" and window.property("immersive")
             bridge.floatTimer()
             QTest.qWait(200)
@@ -65,13 +69,22 @@ def main():
             desktop.overlay.restored.emit()
             QTest.qWait(75)
             assert not desktop.overlay.isVisible() and window.windowState() != Qt.WindowState.WindowMinimized
-            QTest.qWait(2100)
+            for _ in range(50):
+                if bridge.status == "completed":
+                    break
+                QTest.qWait(100)
             assert bridge.status == "completed"
             assert sum(store.snapshot()["days"].values()) == 2
+            assert bridge.canCompleteTask
+            bridge.completeTask()
             saved = Store(data_file, notify=False).snapshot()
+            assert saved["tasks"][0]["done"]
+            assert saved["settings"]["dark"] and saved["settings"]["overlayOpacity"] == 50
             assert saved["settings"]["goal"] == "每天专注一小时" and len(saved["records"]) == 1
             bridge.deleteRecord(saved["records"][0]["id"])
             assert not Store(data_file, notify=False).snapshot()["records"]
+            bridge.undoDelete()
+            assert Store(data_file, notify=False).snapshot()["records"] == saved["records"]
             assert not warnings, warnings
         finally:
             desktop.overlay.hide()
