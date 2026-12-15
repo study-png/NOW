@@ -221,14 +221,9 @@ class Seat:
 
 def main():
     parser = argparse.ArgumentParser(description="NOW")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--preview", action="store_true", help="使用独立的预览版数据和窗口标识")
-    mode.add_argument("--data-dir", type=Path, help="用于独立的测试或数据目录")
+    parser.add_argument("--data-dir", type=Path, help="用于独立的测试或数据目录")
     args = parser.parse_args()
     default, legacy = locations()
-    if args.preview:
-        default = default.with_name(default.name + "-preview")
-        legacy = None
     location = args.data_dir.expanduser().resolve() if args.data_dir else default
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     # KDE applies keep-above and window movement to XWayland utility windows.
@@ -242,14 +237,11 @@ def main():
     if sys.platform == "win32":
         from ctypes import windll
 
-        windll.shell32.SetCurrentProcessExplicitAppUserModelID("Now.FocusTimer.Preview" if args.preview else "Now.FocusTimer")
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("Now.FocusTimer")
 
     desktop_id = DESKTOP_ID + "-test" if args.data_dir else DESKTOP_ID
-    if args.preview:
-        desktop_id += "-preview"
     app = QApplication([desktop_id])
-    name = "NOW · 预览版" if args.preview else APP_NAME
-    app.setApplicationDisplayName(APP_NAME + " · 测试" if args.data_dir else name)
+    app.setApplicationDisplayName(APP_NAME + " · 测试" if args.data_dir else APP_NAME)
     app.setDesktopFileName(desktop_id)
     app.setWindowIcon(QIcon(str(ICON)))
     app.setQuitOnLastWindowClosed(False)
@@ -261,7 +253,6 @@ def main():
         database = location / "focus.json"
         if not args.data_dir:
             import_legacy(legacy, database)
-
         def notify_windows(note, **options):
             # The first state read can complete an expired timer before the tray is ready.
             QTimer.singleShot(0, lambda: desktop.windows_alert(note, **options))
