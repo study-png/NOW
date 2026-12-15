@@ -8,7 +8,7 @@ Item {
     property bool editable: false
     property string emptyTitle: "这一天还没有安排"
     property string emptyHint: "添加任务，按自己的节奏完成。"
-    signal focusTask(string title)
+    signal focusTask(string taskId, string title)
     signal editTask(string taskId, string title)
     signal removeTask(string taskId, string title)
 
@@ -31,7 +31,7 @@ Item {
             text: root.emptyTitle
             color: Tone.mutedStrong
             font.family: Tone.font
-            font.pixelSize: 13
+            font.pixelSize: 14
             font.weight: Font.Medium
         }
         Text {
@@ -58,14 +58,14 @@ Item {
             required property var modelData
             required property int index
             width: list.width
-            height: Math.max(40, taskText.implicitHeight + 15)
+            height: Math.max(44, taskText.implicitHeight + 17)
 
             Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
                 visible: row.index + 1 < list.count
-                color: "#20486c90"
+                color: Tone.line
             }
             RowLayout {
                 anchors.fill: parent
@@ -96,22 +96,24 @@ Item {
                     contentItem: Text {
                         id: taskText
                         leftPadding: 27
+                        textFormat: Text.PlainText
                         text: parent.text
                         color: parent.checked ? Tone.muted : Tone.ink
                         font.family: Tone.font
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         font.strikeout: parent.checked
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }
                 }
                 Pill {
-                    visible: root.editable
-                    size: 27
+                    objectName: "focusPlan_" + row.index
+                    visible: root.editable || (!now.active && !row.modelData.done)
+                    size: 29
                     glyph: "play"
                     hint: "带入专注计时"
                     tone: "plain"
-                    onClicked: root.focusTask(row.modelData.name)
+                    onClicked: root.focusTask(row.modelData.id, row.modelData.name)
                 }
                 Pill {
                     visible: root.editable

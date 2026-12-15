@@ -60,6 +60,7 @@ class Desktop(QObject):
         self.overlay = Overlay(bridge)
         self.overlay.moved.connect(self.save_overlay_position)
         self.overlay.restored.connect(self.restore)
+        QApplication.instance().screenRemoved.connect(self._screen_removed)
         self.restore_state = Qt.WindowState.WindowNoState
         self.tray = QSystemTrayIcon(QIcon(str(ICON)), self)
         self.tray.setToolTip(APP_NAME)
@@ -118,7 +119,7 @@ class Desktop(QObject):
                 value = json.loads(self.position.read_text(encoding="utf-8"))
                 candidate = QPoint(value["x"], value["y"])
                 target = QApplication.screenAt(candidate)
-                if target and target.availableGeometry().contains(candidate + QPoint(self.overlay.width(), self.overlay.height())):
+                if target and target.availableGeometry().contains(self.overlay.rect().translated(candidate)):
                     point = candidate
             except (OSError, KeyError, ValueError, TypeError, OverflowError):
                 pass
@@ -127,6 +128,10 @@ class Desktop(QObject):
         self.main.showMinimized()
         self.overlay.show()
         self.overlay.raise_()
+
+    def _screen_removed(self, screen):
+        if self.overlay.isVisible():
+            QTimer.singleShot(0, self.overlay.keep_on_screen)
 
     def save_overlay_position(self):
         if self.overlay:
@@ -216,9 +221,14 @@ class Seat:
 
 def main():
     parser = argparse.ArgumentParser(description="NOW")
-    parser.add_argument("--data-dir", type=Path, help="用于独立的测试或数据目录")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preview", action="store_true", help="使用独立的预览版数据和窗口标识")
+    mode.add_argument("--data-dir", type=Path, help="用于独立的测试或数据目录")
     args = parser.parse_args()
     default, legacy = locations()
+    if args.preview:
+        default = default.with_name(default.name + "-preview")
+        legacy = None
     location = args.data_dir.expanduser().resolve() if args.data_dir else default
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     # KDE applies keep-above and window movement to XWayland utility windows.
@@ -232,11 +242,14 @@ def main():
     if sys.platform == "win32":
         from ctypes import windll
 
-        windll.shell32.SetCurrentProcessExplicitAppUserModelID("Now.FocusTimer")
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("Now.FocusTimer.Preview" if args.preview else "Now.FocusTimer")
 
     desktop_id = DESKTOP_ID + "-test" if args.data_dir else DESKTOP_ID
+    if args.preview:
+        desktop_id += "-preview"
     app = QApplication([desktop_id])
-    app.setApplicationDisplayName(APP_NAME + " · 测试" if args.data_dir else APP_NAME)
+    name = "NOW · 预览版" if args.preview else APP_NAME
+    app.setApplicationDisplayName(APP_NAME + " · 测试" if args.data_dir else name)
     app.setDesktopFileName(desktop_id)
     app.setWindowIcon(QIcon(str(ICON)))
     app.setQuitOnLastWindowClosed(False)
@@ -248,6 +261,7 @@ def main():
         database = location / "focus.json"
         if not args.data_dir:
             import_legacy(legacy, database)
+
         def notify_windows(note, **options):
             # The first state read can complete an expired timer before the tray is ready.
             QTimer.singleShot(0, lambda: desktop.windows_alert(note, **options))

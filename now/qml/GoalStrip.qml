@@ -25,6 +25,7 @@ Item {
     }
     Text {
         id: label
+        textFormat: Text.PlainText
         text: now.goal
         color: Tone.mutedStrong
         font.family: Tone.font
@@ -38,6 +39,6 @@ Item {
     }
     HoverHandler { id: hover }
     ToolTip.visible: hover.hovered && label.truncated
-    ToolTip.text: now.goal
+    ToolTip.text: "<span>" + now.goal.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>"
     Accessible.name: "长期目标 " + now.goal
 }

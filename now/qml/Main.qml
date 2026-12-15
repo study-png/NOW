@@ -10,8 +10,8 @@ ApplicationWindow {
     minimumWidth: 344
     minimumHeight: 455
     visible: true
-    color: "#edf5fa"
-    title: now.status === "running" ? now.countdown + " · NOW" : "NOW"
+    color: Tone.dark ? "#102036" : "#edf5fa"
+    title: (now.status === "running" ? now.countdown + " · " : "") + Qt.application.displayName
     property int page: 0
     property bool immersive: false
     readonly property bool narrow: width < 710
@@ -24,7 +24,9 @@ ApplicationWindow {
         immersive = false
         page = index
     }
-    function showToast(message) {
+    function showToast(message, undo = false) {
+        undoButton.visible = undo
+        toastTimer.interval = undo ? 8000 : 3100
         toastLabel.text = message
         toastBox.visible = true
         toastTimer.restart()
@@ -63,7 +65,8 @@ ApplicationWindow {
 
     onClosing: function(close) {
         close.accepted = false
-        now.closeMain()
+        if (focusPage.flushDraft())
+            now.closeMain()
     }
     onPageChanged: pageAnimation.restart()
     onImmersiveChanged: {
@@ -74,6 +77,7 @@ ApplicationWindow {
 
     Connections {
         target: now
+        function onUndoAvailable(message) { root.showToast(message, true) }
         function onToast(message) { root.showToast(message) }
         function onFocusEntered() { root.immersive = true }
     }
@@ -140,6 +144,16 @@ ApplicationWindow {
                     material: "control"
                     Layout.preferredWidth: tabs.implicitWidth + 8
                     Layout.preferredHeight: tabs.implicitHeight + 8
+                    Glass {
+                        material: "accent"
+                        x: 4 + root.page * (width + tabs.spacing)
+                        y: 4
+                        width: (tabs.width - 2 * tabs.spacing) / 3
+                        height: tabs.height
+                        Behavior on x {
+                            NumberAnimation { duration: 285; easing.type: Easing.OutBack; easing.overshoot: .78 }
+                        }
+                    }
                     Row {
                         id: tabs
                         anchors.centerIn: parent
@@ -155,7 +169,7 @@ ApplicationWindow {
                                 size: root.narrow ? 32 : 37
                                 textSize: root.narrow ? 12 : 13
                                 leftPadding: root.narrow ? 8 : 13
-                                tone: "plain"
+                                tone: "tab"
                                 selected: index === root.page
                                 onClicked: root.go(index)
                             }
@@ -255,10 +269,18 @@ ApplicationWindow {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 9
                 Pill {
+                    objectName: "completePlan"
+                    visible: now.canCompleteTask
+                    text: "勾选完成"
+                    glyph: "check"
+                    size: root.compact ? 40 : 46
+                    onClicked: now.completeTask()
+                }
+                Pill {
                     objectName: "quietTimerAction"
                     size: root.compact ? 43 : 53
                     glyph: now.status === "running" ? "pause" : "play"
-                    tone: "accent"
+                    tone: "primary"
                     hint: now.status === "running" ? "暂停计时" : now.status === "paused" ? "继续专注" : "开始专注"
                     onClicked: now.toggleTimer(focusPage.taskField.text)
                 }
@@ -303,7 +325,7 @@ ApplicationWindow {
                     id: saveGoal
                     objectName: "saveGoal"
                     text: "保存目标"
-                    tone: "accent"
+                    tone: "primary"
                     onClicked: {
                         if (now.setGoal(goalInput.text)) {
                             goalInput.text = now.goal
@@ -316,18 +338,22 @@ ApplicationWindow {
 
             Repeater {
                 model: [
+                    {key: "dark", label: "深色外观"},
                     {key: "wallpaper", label: "跟随桌面壁纸"},
                     {key: "sound", label: "结束提示音"},
                     {key: "notification", label: "桌面通知"}
                 ]
-                delegate: RowLayout {
+                delegate: Item {
                     id: setting
                     required property var modelData
                     Layout.fillWidth: true
                     Layout.preferredHeight: 39
-                    spacing: 4
                     ColumnLayout {
-                        Layout.fillWidth: true
+                        anchors.left: parent.left
+                        anchors.right: toggle.left
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
                         Text {
                             text: setting.modelData.label
                             color: Tone.ink
@@ -337,6 +363,8 @@ ApplicationWindow {
                         }
                         Text {
                             visible: setting.modelData.key === "wallpaper"
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
                             text: now.wallpaperStatus
                             color: Tone.muted
                             font.family: Tone.font
@@ -349,6 +377,8 @@ ApplicationWindow {
                         checked: now.settings[setting.modelData.key]
                         leftPadding: 0
                         rightPadding: 0
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
                         implicitWidth: 43
                         implicitHeight: 26
                         Accessible.name: setting.modelData.label
@@ -360,7 +390,7 @@ ApplicationWindow {
                             width: 41
                             height: 23
                             radius: 12
-                            color: toggle.checked ? Tone.accentDeep : "#a9bed1"
+                            color: toggle.checked ? Tone.accentDeep : Tone.dark ? "#445e78" : "#9cb3cb"
                             anchors.centerIn: parent
                             Rectangle {
                                 x: toggle.checked ? 20 : 3
@@ -431,7 +461,7 @@ ApplicationWindow {
                     id: customSave
                     objectName: "saveCustomDuration"
                     text: "设定时长"
-                    tone: "accent"
+                    tone: "primary"
                     onClicked: {
                         const mins = Number(minutes.text), secs = Number(seconds.text)
                         if (mins > 999 || secs > 59 || !mins && !secs)
@@ -524,23 +554,35 @@ ApplicationWindow {
         parent: Overlay.overlay
         visible: false
         z: 100
-        material: "control"
+        material: "dialog"
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 12
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(root.width - 18, toastLabel.implicitWidth + 30)
-        height: 34
-        Text {
-            id: toastLabel
-            width: parent.width - 18
-            anchors.centerIn: parent
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            font.family: Tone.font
-            font.pixelSize: 12
-            color: Tone.ink
+        width: Math.min(root.width - 18, toastLabel.implicitWidth + (undoButton.visible ? 102 : 34))
+        height: undoButton.visible ? 46 : 38
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 16
+            anchors.rightMargin: undoButton.visible ? 7 : 16
+            Text {
+                id: toastLabel
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                font.family: Tone.font
+                font.pixelSize: 13
+                color: Tone.ink
+            }
+            Pill {
+                id: undoButton
+                objectName: "undoDeletion"
+                text: "撤销"
+                tone: "accent"
+                size: 32
+                onClicked: now.undoDelete()
+            }
         }
-        Timer { id: toastTimer; interval: 3100; onTriggered: toastBox.visible = false }
+        Timer { id: toastTimer; onTriggered: toastBox.visible = false }
     }
-
 }

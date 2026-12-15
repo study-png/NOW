@@ -8,6 +8,16 @@ Item {
     readonly property bool dense: height < 600
     property alias taskField: taskField
 
+    function flushDraft() {
+        if (now.active || !taskField.dirty)
+            return true
+        draft.stop()
+        if (!now.setDraft(taskField.text))
+            return false
+        taskField.dirty = false
+        return true
+    }
+
     function submitQuickTask() {
         if (quickTask.text.trim().length > 0 && now.addTask(quickTask.text, true))
             quickTask.clear()
@@ -106,26 +116,39 @@ Item {
                         id: taskField
                         objectName: "focusTask"
                         Layout.fillWidth: true
-                        Layout.maximumWidth: 418
+                        Layout.maximumWidth: 430
                         Layout.alignment: Qt.AlignHCenter
                         Layout.preferredHeight: root.dense ? 34 : 39
                         placeholderText: "这一段时间，打算专注做什么？"
                         readOnly: now.active
                         Component.onCompleted: text = now.taskTitle
-                        onTextEdited: draft.start()
+                        property bool dirty: false
+                        onTextEdited: {
+                            dirty = true
+                            draft.restart()
+                        }
                         onAccepted: {
                             draft.stop()
                             now.toggleTimer(text)
                         }
                         Timer {
                             id: draft
-                            interval: 360
-                            onTriggered: { if (!now.active) now.setDraft(taskField.text) }
+                            interval: 500
+                            onTriggered: root.flushDraft()
                         }
                         Connections {
                             target: now
+                            function onTaskSelected(title) {
+                                draft.stop()
+                                taskField.dirty = false
+                                taskField.text = title
+                            }
                             function onUpdated() {
-                                if (now.active || !draft.running)
+                                if (now.active)
+                                    taskField.dirty = false
+                                if (!taskField.dirty && !taskField.inputMethodComposing
+                                        && (!taskField.activeFocus || now.active)
+                                        && taskField.text !== now.taskTitle)
                                     taskField.text = now.taskTitle
                             }
                         }
@@ -133,7 +156,7 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.maximumWidth: 418
+                        Layout.maximumWidth: 430
                         Layout.alignment: Qt.AlignHCenter
                         spacing: 6
                         Pill {
@@ -141,7 +164,8 @@ Item {
                             Layout.fillWidth: true
                             size: root.dense ? 34 : 39
                             glyph: now.status === "running" ? "pause" : "play"
-                            tone: "accent"
+                            tone: "primary"
+                            textSize: 14
                             text: now.status === "running" ? "暂停计时" : now.status === "paused" ? "继续专注" : "开始专注"
                             onClicked: {
                                 draft.stop()
@@ -205,7 +229,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 5
                         radius: 4
-                        color: Tone.tint(0, .55, .76, .38)
+                        color: Tone.tint(0, .55, .65, .23)
                         Rectangle {
                             height: parent.height
                             width: now.todayTasks.length ? parent.width * now.todayDone / now.todayTasks.length : 0
@@ -219,6 +243,10 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         tasks: now.todayTasks
+                        onFocusTask: function(taskId, title) {
+                            if (now.selectTask(taskId, title))
+                                taskField.forceActiveFocus()
+                        }
                         emptyTitle: "今天还没有任务"
                         emptyHint: "写下一件想做的事。"
                     }

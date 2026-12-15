@@ -1,7 +1,7 @@
 """Translucent native countdown widget, fed directly by the application bridge."""
 from PyQt6.QtCore import QPoint, QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QMenu, QWidget
+from PyQt6.QtWidgets import QApplication, QMenu, QWidget
 
 
 class Overlay(QWidget):
@@ -38,17 +38,35 @@ class Overlay(QWidget):
             self.setFixedSize(max(145, min(230, width)), 57)
         else:
             self.setFixedSize(139, 43)
+        if self.isVisible():
+            self.keep_on_screen()
         self.update()
+
+    def keep_on_screen(self):
+        screen = QApplication.screenAt(self.geometry().center()) or self.screen()
+        if screen:
+            bounds = screen.availableGeometry()
+            x = max(bounds.left(), min(self.x(), bounds.right() - self.width() + 1))
+            y = max(bounds.top(), min(self.y(), bounds.bottom() - self.height() + 1))
+            self.move(x, y)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         timer = self.bridge.countdown
         self.digits.setPixelSize(29 if len(timer) > 5 else 33)
-        self._lettering(painter, timer, self.digits, 21, QColor(28, 49, 74, 166), QColor(247, 252, 255, 145))
+        light = QColor(247, 252, 255)
+        dark = QColor(24, 44, 69)
+        ink, outline = (light, dark) if self.bridge.settings["dark"] else (dark, light)
+        painter.setOpacity(self.bridge.settings["overlayOpacity"] / 100)
+        self._lettering(painter, timer, self.digits, 21, ink, outline)
+        if self.bridge.status == "paused":
+            painter.setPen(QPen(ink, 2))
+            for x in (8, 13):
+                painter.drawLine(x, 17, x, 25)
         if self.bridge.goal:
             label = QFontMetrics(self.goal_font).elidedText(self.bridge.goal, Qt.TextElideMode.ElideRight, self.width() - 12)
-            self._lettering(painter, label, self.goal_font, 44, QColor(52, 72, 100, 150), QColor(250, 253, 255, 125), 1.0)
+            self._lettering(painter, label, self.goal_font, 44, ink, outline, 1.0)
 
     def _lettering(self, painter, text, font, y, ink, outline, width=1.5):
         glyphs = QPainterPath()
@@ -82,6 +100,7 @@ class Overlay(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return super().mouseReleaseEvent(event)
         if self.dragging:
+            self.keep_on_screen()
             self.moved.emit()
         self.anchor = None
         self.dragging = False
@@ -97,9 +116,22 @@ class Overlay(QWidget):
     def contextMenuEvent(self, event):
         menu = QMenu(self)
         restore = menu.addAction("返回主窗口")
+        pause = menu.addAction("继续专注" if self.bridge.status == "paused" else "暂停计时")
+        pause.setEnabled(self.bridge.active)
+        opacity = menu.addMenu("数字不透明度")
+        for percent in (35, 50, 65, 80, 100):
+            action = opacity.addAction(f"{percent}%")
+            action.setData(percent)
+            action.setCheckable(True)
+            action.setChecked(self.bridge.settings["overlayOpacity"] == percent)
         hide = menu.addAction("隐藏悬浮计时")
         choice = menu.exec(event.globalPos())
         if choice is restore:
             self.restored.emit()
+        elif choice is pause and self.bridge.active:
+            self.bridge.toggleTimer(self.bridge.taskTitle)
         elif choice is hide:
             self.hide()
+        elif choice in opacity.actions():
+            self.bridge.set_overlay_opacity(choice.data())
+        menu.deleteLater()

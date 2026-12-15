@@ -1,5 +1,4 @@
 """Local persistence and wall-clock timer for NOW."""
-import copy
 from datetime import date, datetime, time as midnight, timedelta
 import json
 import math
@@ -9,6 +8,7 @@ import shutil
 import subprocess
 from threading import RLock
 import time
+from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
 
 APP = Path(__file__).resolve().parent / "assets"
@@ -22,22 +22,24 @@ def default_state():
                   "segments": [], "task": "", "status": "ready"},
         "tasks": [],
         "records": [],
-        "settings": {"wallpaper": False, "sound": True, "notification": True, "goal": ""},
+        "settings": {"wallpaper": False, "sound": True, "notification": True, "goal": "",
+                     "dark": False, "overlayOpacity": 65},
     }
 
 
 def save_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_suffix(".tmp")
-    with open(temporary, "w", encoding="utf-8", opener=private_open) as handle:
-        json.dump(value, handle, ensure_ascii=False, separators=(",", ":"))
-        handle.flush()
-        os.fsync(handle.fileno())
-    temporary.replace(path)
-
-
-def private_open(path, flags):
-    return os.open(path, flags, 0o600)
+    handle = NamedTemporaryFile(mode="w", dir=path.parent, prefix=f".{path.name}.",
+                                encoding="utf-8", delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            handle.write(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def name_from(value, allow_empty=False):
@@ -104,6 +106,21 @@ class Store:
             self.state.update(loaded)
             self.state["settings"] = settings
         self.revision = 0
+        self.last_deleted = None
+        self._totals = None
+
+    def _begin_change(self):
+        # Records are immutable once created. Copy the lists and only the mutable rows.
+        previous = self.state
+        timer = previous["timer"]
+        self.state = {
+            **previous,
+            "timer": {**timer, "segments": timer["segments"].copy()},
+            "settings": previous["settings"].copy(),
+            "tasks": [task.copy() for task in previous["tasks"]],
+            "records": previous["records"].copy(),
+        }
+        return previous
 
     def save(self):
         save_json(self.path, self.state)
@@ -115,7 +132,7 @@ class Store:
             timer = self.state["timer"]
             if timer["status"] != "running" or now < timer["started"] + timer["remaining"]:
                 return
-            previous = copy.deepcopy(self.state)
+            previous = self._begin_change()
             try:
                 self.finish(timer["started"] + timer["remaining"], "completed")
                 self.save()
@@ -130,17 +147,18 @@ class Store:
             self.tick(now)
             timer = self.state["timer"]
             settings = self.state["settings"]
-            calendar = {}
-            for record in self.state["records"]:
-                for day, seconds in record["days"].items():
-                    calendar[day] = calendar.get(day, 0) + seconds
+            if self._totals is None:
+                calendar = {}
+                for record in self.state["records"]:
+                    for day, seconds in record["days"].items():
+                        calendar[day] = calendar.get(day, 0) + seconds
+                self._totals = calendar
             return {
                 "serverNow": time.time() if now is None else now,
                 "revision": self.revision, "timer": timer.copy(),
                 "tasks": [task.copy() for task in self.state["tasks"]],
                 "records": self.state["records"][::-1],
-                "days": calendar, "settings": settings.copy(),
-                "wallpaperHue": self.wall_color.hue() if settings["wallpaper"] and self.wall_color else None,
+                "days": self._totals.copy(), "settings": settings.copy(),
             }
 
     def countdown(self):
@@ -158,12 +176,16 @@ class Store:
             raise ValueError("请求格式有误。")
         now = time.time() if now is None else now
         with self.lock:
+            was_running = self.state["timer"]["status"] == "running"
             self.tick(now)
-            previous = copy.deepcopy(self.state)
             kind = data.get("action")
-            timer = self.state["timer"]
+            if was_running and self.state["timer"]["status"] == "completed" and kind in ("pause", "finish"):
+                return self.snapshot(now)
             if not isinstance(kind, str):
                 raise ValueError("操作无效。")
+            previous = self._begin_change()
+            previous_deleted = self.last_deleted
+            timer = self.state["timer"]
             try:
                 if kind in {"duration", "start", "pause", "resume", "finish", "reset", "draft"}:
                     self.timer_action(kind, data, timer, now)
@@ -171,9 +193,23 @@ class Store:
                     self.task_action(kind, data)
                 elif kind == "delete_record":
                     self.delete_record(data.get("id"))
+                elif kind == "undo_delete":
+                    if not self.last_deleted:
+                        raise ValueError("没有可撤销的删除。")
+                    collection, index, row = self.last_deleted
+                    if any(item["id"] == row["id"] for item in self.state[collection]):
+                        raise ValueError("这项内容已经存在。")
+                    self.state[collection].insert(index, row)
+                    self.last_deleted = None
+                    self._totals = None
+                elif kind == "overlay_opacity":
+                    value = data.get("value")
+                    if type(value) is not int or not 25 <= value <= 100:
+                        raise ValueError("透明度设置无效。")
+                    self.state["settings"]["overlayOpacity"] = value
                 elif kind == "setting":
                     key, value = data.get("key"), data.get("value")
-                    if key not in ("wallpaper", "sound", "notification") or type(value) is not bool:
+                    if key not in ("wallpaper", "sound", "notification", "dark") or type(value) is not bool:
                         raise ValueError("设置无效。")
                     self.state["settings"][key] = value
                 elif kind == "goal":
@@ -187,6 +223,8 @@ class Store:
                     self.save()
             except (ValueError, OSError):
                 self.state = previous
+                self.last_deleted = previous_deleted
+                self._totals = None
                 raise
             return self.snapshot(now)
 
@@ -201,9 +239,18 @@ class Store:
             duration = duration_from(data.get("seconds"))
             timer.update(duration=duration, remaining=duration, status="ready")
         elif kind == "draft":
-            timer["task"] = name_from(data.get("task"), allow_empty=True)
+            task_id = data.get("task_id")
+            title = name_from(data.get("task"), allow_empty=True)
+            if task_id is not None and not any(item["id"] == task_id and item["name"] == title
+                                               for item in self.state["tasks"]):
+                raise ValueError("这项计划已变更，请重新选择。")
+            if timer["status"] in {"completed", "stopped"} and (title != timer["task"] or task_id is not None):
+                timer.update(status="ready", remaining=timer["duration"])
+            timer.update(task=title, task_id=task_id)
         elif kind == "start":
             task = name_from(data.get("task", timer["task"]), allow_empty=True)
+            if task != timer["task"]:
+                timer.pop("task_id", None)
             timer.update(task=task, started=now, remaining=timer["duration"], segments=[], status="running")
         elif kind == "pause" and status == "running":
             self.close_segment(timer, now)
@@ -232,6 +279,7 @@ class Store:
         daily = round_portions(portions(timer["segments"]))
         seconds = sum(daily.values())
         if seconds > 0:
+            self._totals = None
             self.state["records"].append({
                 "id": uuid4().hex, "task": timer["task"], "seconds": seconds,
                 "ended": now, "days": daily, "status": status,
@@ -239,14 +287,15 @@ class Store:
         remaining = 0 if status == "completed" else timer["duration"]
         self.state["timer"] = {
             "duration": timer["duration"], "remaining": remaining, "started": None,
-            "segments": [], "task": timer["task"], "status": status,
+            "segments": [], "task": timer["task"], "status": status, "task_id": timer.get("task_id"),
         }
 
     def delete_record(self, record_id):
         records = self.state["records"]
         for index, record in enumerate(records):
             if record["id"] == record_id:
-                records.pop(index)
+                self.last_deleted = ("records", index, records.pop(index))
+                self._totals = None
                 return
         raise ValueError("找不到这条专注记录，可能已经删除。")
 
@@ -273,9 +322,13 @@ class Store:
         if task is None:
             raise ValueError("找不到这项任务。")
         if kind == "delete":
-            tasks.remove(task)
+            index = tasks.index(task)
+            self.last_deleted = ("tasks", index, tasks.pop(index))
         elif kind == "edit":
             task["name"] = name_from(data.get("name"))
+            timer = self.state["timer"]
+            if timer.get("task_id") == task["id"] and timer["status"] == "ready":
+                timer["task"] = task["name"]
         elif type(data.get("done")) is bool:
             task["done"] = data["done"]
         else:

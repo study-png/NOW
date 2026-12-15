@@ -38,12 +38,12 @@ Dialog {
     }
 
     background: Glass {
-        color: "#eff6fc"
+        material: "dialog"
         radius: 24
-        border.color: "#ffffff"
+        border.color: Tone.rim
     }
 
-    Overlay.modal: Rectangle { color: "#55325374" }
+    Overlay.modal: Rectangle { color: Tone.dark ? "#80050812" : "#49325374" }
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 170 }
         NumberAnimation { property: "scale"; from: .955; to: 1; duration: 250; easing.type: Easing.OutBack }

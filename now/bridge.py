@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from math import ceil
 import sys
 
-from PyQt6.QtCore import QObject, QTimer, pyqtProperty, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, pyqtProperty, pyqtSignal, pyqtSlot
 
 from .store import date_from
 from .wallpaper import DEFAULT_HUE
@@ -38,6 +38,10 @@ def month_step(day, increment):
 
 class Bridge(QObject):
     updated = pyqtSignal()
+    undoAvailable = pyqtSignal(str)
+    taskSelected = pyqtSignal(str)
+    wallpaperChanged = pyqtSignal()
+    wallpaperReady = pyqtSignal(object)
     clockChanged = pyqtSignal()
     countdownChanged = pyqtSignal()
     planChanged = pyqtSignal()
@@ -60,34 +64,64 @@ class Bridge(QObject):
         self._chart_day = ""
         self._clock = ""
         self._second = None
+        self._wallpaper = store.wall_color
+        self._sampling = False
+        self._wallpaper_hue = None
+        self.wallpaperReady.connect(self._receive_wallpaper)
         self._state = self.store.snapshot()
         self._revision = self.store.revision
         self._error = ""
         self.ticker = QTimer(self)
-        self.ticker.setInterval(180)
+        self.ticker.setTimerType(Qt.TimerType.PreciseTimer)
+        self.ticker.setSingleShot(True)
         self.ticker.timeout.connect(self._tick)
-        self.ticker.start()
         self.wallpaper_ticker = QTimer(self)
         self.wallpaper_ticker.setInterval(15000)
         self.wallpaper_ticker.timeout.connect(self._refresh_wallpaper)
-        self.wallpaper_ticker.start()
+        self._sync_wallpaper()
         self._tick()
 
     def _update(self, snapshot):
+        previous = self._state
         self._state = snapshot
         self._revision = self.store.revision
+        if previous["settings"]["wallpaper"] != self.settings["wallpaper"]:
+            self._sync_wallpaper()
         self.updated.emit()
-        self.planChanged.emit()
-        self.statsChanged.emit()
+        if previous["tasks"] != snapshot["tasks"]:
+            self.planChanged.emit()
+        if previous["records"] != snapshot["records"]:
+            self.statsChanged.emit()
+
+    def _sync_wallpaper(self):
+        if self.settings["wallpaper"] and self._wallpaper:
+            self.wallpaper_ticker.start()
+            self._refresh_wallpaper()
+        else:
+            self.wallpaper_ticker.stop()
+            self._wallpaper_hue = None
+        self.wallpaperChanged.emit()
 
     def _refresh_wallpaper(self):
-        try:
-            before = self._state["wallpaperHue"]
-            after = self.store.snapshot()
-            if before != after["wallpaperHue"]:
-                self._update(after)
-        except OSError:
-            self._notify_store_error()
+        if self._sampling or not self._wallpaper or not self.settings["wallpaper"]:
+            return
+        self._sampling = True
+
+        def sample():
+            try:
+                hue = self._wallpaper.hue()
+            except Exception:
+                hue = None
+            self.wallpaperReady.emit(hue)
+
+        QThreadPool.globalInstance().start(QRunnable.create(sample))
+
+    @pyqtSlot(object)
+    def _receive_wallpaper(self, hue):
+        self._sampling = False
+        if self.settings["wallpaper"]:
+            self._wallpaper_hue = hue
+            self.wallpaperChanged.emit()
 
     def _notify_store_error(self):
         message = "本机数据暂时无法保存，请稍后重试。"
@@ -125,8 +159,16 @@ class Bridge(QObject):
                 self._second = remaining
                 self.countdownChanged.emit()
             self._error = ""
+            if frame["status"] == "running":
+                # Wake at the next visible second, even after a pause or a late event.
+                delay = ceil((frame["seconds"] - remaining + 1) * 1000)
+                self.ticker.start(max(1, delay))
+            else:
+                # Keep the clock and midnight rollover current without polling at 5 Hz.
+                self.ticker.start(min(15000, (60 - local.second) * 1000 - local.microsecond // 1000))
         except OSError:
             self._notify_store_error()
+            self.ticker.start(1000)
 
     def _action(self, action, **fields):
         try:
@@ -136,6 +178,8 @@ class Bridge(QObject):
             self._tick()
             if status in ACTIVE_STATES and self.status not in ACTIVE_STATES:
                 self.floatingEnded.emit()
+                if self.status == "completed":
+                    self.toast.emit("专注时间到，记录已保存。")
             return True
         except ValueError as error:
             self.toast.emit(str(error))
@@ -156,9 +200,9 @@ class Bridge(QObject):
     def quote(self):
         return QUOTES[self._today.toordinal() % len(QUOTES)]
 
-    @pyqtProperty(float, notify=updated)
+    @pyqtProperty(float, notify=wallpaperChanged)
     def hue(self):
-        return float(self._state["wallpaperHue"] or DEFAULT_HUE)
+        return float(self._wallpaper_hue if self._wallpaper_hue is not None else DEFAULT_HUE)
 
     @pyqtProperty(str, constant=True)
     def uiFont(self):
@@ -176,11 +220,13 @@ class Bridge(QObject):
     def settings(self):
         return self._state["settings"]
 
-    @pyqtProperty(str, notify=updated)
+    @pyqtProperty(str, notify=wallpaperChanged)
     def wallpaperStatus(self):
         if not self.settings["wallpaper"]:
             return "自动提取当前壁纸的颜色"
-        return "已取色，随壁纸更新" if self._state["wallpaperHue"] is not None else "当前壁纸无法取色，使用白蓝主题"
+        if self._sampling and self._wallpaper_hue is None:
+            return "正在读取壁纸颜色…"
+        return "已取色，随壁纸更新" if self._wallpaper_hue is not None else "当前壁纸无法取色，使用默认配色"
 
     @pyqtProperty(str, notify=updated)
     def status(self):
@@ -219,6 +265,26 @@ class Bridge(QObject):
     def setDraft(self, task):
         return self._action("draft", task=task)
 
+    @pyqtSlot(str, str, result=bool)
+    def selectTask(self, task_id, title):
+        if self._action("draft", task=title, task_id=task_id):
+            self.taskSelected.emit(title)
+            return True
+        return False
+
+    @pyqtProperty(bool, notify=updated)
+    def canCompleteTask(self):
+        timer = self._state["timer"]
+        return timer["status"] in {"completed", "stopped"} and any(
+            item["id"] == timer.get("task_id") and not item["done"] and item["name"] == timer["task"]
+            for item in self._state["tasks"]
+        )
+
+    @pyqtSlot()
+    def completeTask(self):
+        if self.canCompleteTask and self.toggleTask(self._state["timer"]["task_id"], True):
+            self.toast.emit("计划已勾选完成。")
+
     @pyqtSlot(str)
     def toggleTimer(self, task):
         if self.status == "running":
@@ -230,7 +296,7 @@ class Bridge(QObject):
 
     @pyqtSlot()
     def finishTimer(self):
-        if self._action("finish"):
+        if self._action("finish") and self.status == "stopped":
             self.toast.emit("本轮专注已记录。")
 
     @pyqtSlot()
@@ -241,6 +307,9 @@ class Bridge(QObject):
     def floatTimer(self):
         if self.active:
             self.floatingRequested.emit()
+
+    def set_overlay_opacity(self, value):
+        return self._action("overlay_opacity", value=value)
 
     @pyqtSlot()
     def restoreDashboard(self):
@@ -261,11 +330,11 @@ class Bridge(QObject):
     def _tasks(self, day):
         return [task for task in self._state["tasks"] if task["day"] == day.isoformat()]
 
-    @pyqtProperty("QVariantList", notify=updated)
+    @pyqtProperty("QVariantList", notify=planChanged)
     def todayTasks(self):
         return self._tasks(self._today)
 
-    @pyqtProperty(int, notify=updated)
+    @pyqtProperty(int, notify=planChanged)
     def todayDone(self):
         return sum(task["done"] for task in self.todayTasks)
 
@@ -338,7 +407,15 @@ class Bridge(QObject):
 
     @pyqtSlot(str, result=bool)
     def deleteTask(self, task_id):
-        return self._action("delete", id=task_id)
+        if not self._action("delete", id=task_id):
+            return False
+        self.undoAvailable.emit("任务已删除")
+        return True
+
+    @pyqtSlot()
+    def undoDelete(self):
+        if self._action("undo_delete"):
+            self.toast.emit("已恢复删除的内容。")
 
     @staticmethod
     def _period(kind, anchor):
@@ -382,7 +459,8 @@ class Bridge(QObject):
         peak = max(1, *values)
         return [{"key": day.isoformat(), "label": WEEKDAYS[day.weekday()] if self._range == "week" else
                  str(day.day) if day.day == 1 or day.day % 5 == 0 else "", "fill": seconds / peak,
-                 "selected": day.isoformat() == self._chart_day}
+                 "selected": day.isoformat() == self._chart_day,
+                 "detail": f"{day.month}月{day.day}日 · {duration_label(seconds, exact=True)}"}
                 for day, seconds in zip(days, values)]
 
     @pyqtProperty(str, notify=statsChanged)
@@ -414,7 +492,7 @@ class Bridge(QObject):
     @pyqtSlot(str)
     def deleteRecord(self, record_id):
         if self._action("delete_record", id=record_id):
-            self.toast.emit("专注记录已删除。")
+            self.undoAvailable.emit("专注记录已删除")
 
     @pyqtSlot(str)
     def selectRange(self, kind):

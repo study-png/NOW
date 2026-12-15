@@ -70,7 +70,7 @@ Item {
                                 y: Math.max(0, (parent.height - 16) * index / 3)
                                 width: parent.width
                                 height: 1
-                                color: "#30527395"
+                                color: Tone.line
                             }
                         }
 
@@ -86,13 +86,30 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
 
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: modelData.detail
+                                    Accessible.onPressAction: now.selectChartDay(modelData.key)
+                                    Keys.onReturnPressed: now.selectChartDay(modelData.key)
+                                    Keys.onSpacePressed: now.selectChartDay(modelData.key)
+                                    ToolTip.visible: hover.hovered || activeFocus
+                                    ToolTip.text: modelData.detail
+                                    ToolTip.delay: 150
+                                    HoverHandler { id: hover }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 8
+                                        color: Tone.tint(0, .79, .57, .12)
+                                        opacity: hover.hovered || cell.activeFocus || cell.modelData.selected ? 1 : 0
+                                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                                    }
                                     Rectangle {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         anchors.bottom: dayLabel.top
                                         width: Math.max(2, Math.min(29, parent.width * .64))
                                         height: Math.max(3, (parent.height - 16) * cell.modelData.fill)
                                         radius: Math.min(5, width / 2)
-                                        opacity: cell.modelData.fill === 0 ? .24 : cell.modelData.selected ? 1 : .77
+                                        opacity: cell.modelData.fill === 0 ? .24 : cell.modelData.selected || hover.hovered ? 1 : .77
                                         gradient: Gradient {
                                             GradientStop { position: 0; color: Tone.sky }
                                             GradientStop { position: 1; color: Tone.accentDeep }
@@ -139,7 +156,7 @@ Item {
                         SectionTitle { glyph: root.narrow ? "" : "clock"; text: "专注记录" }
                         Item { Layout.fillWidth: true }
                         Text {
-                            text: now.history.length + " 次"
+                            text: records.count + " 次"
                             color: Tone.accentInk
                             font.family: Tone.font
                             font.pixelSize: 12
@@ -151,7 +168,7 @@ Item {
                         Layout.fillHeight: true
                         Text {
                             anchors.centerIn: parent
-                            visible: !now.history.length && parent.height > 18
+                            visible: !records.count && parent.height > 18
                             text: "这一时段还没有专注记录"
                             color: Tone.muted
                             font.family: Tone.font
@@ -172,7 +189,7 @@ Item {
                                 required property int index
                                 width: records.width
                                 height: 43
-                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#20486c90"; visible: historyRow.index + 1 < records.count }
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tone.line; visible: historyRow.index + 1 < records.count }
                                 RowLayout {
                                     anchors.fill: parent
                                     spacing: 6

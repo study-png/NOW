@@ -10,7 +10,7 @@ TextField {
     selectionColor: Tone.mist
     selectedTextColor: Tone.ink
     font.family: Tone.font
-    font.pixelSize: 13
+    font.pixelSize: 14
     leftPadding: 13
     rightPadding: 13
     maximumLength: 180
@@ -18,6 +18,6 @@ TextField {
     background: Glass {
         material: "control"
         lit: root.activeFocus
-        border.color: root.activeFocus ? Tone.accent : "#e8ffffff"
+        border.color: root.activeFocus ? Tone.accent : Tone.rim
     }
 }

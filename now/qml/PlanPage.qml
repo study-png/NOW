@@ -68,10 +68,10 @@ Item {
                         Layout.fillHeight: true
                         editable: true
                         tasks: now.planTasks
-                        onFocusTask: function(title) {
+                        onFocusTask: function(taskId, title) {
                             if (now.active)
                                 root.host.showToast("请先结束当前这轮专注。")
-                            else if (now.setDraft(title))
+                            else if (now.selectTask(taskId, title))
                                 root.host.go(0)
                         }
                         onEditTask: function(taskId, title) { root.host.openEdit(taskId, title) }
@@ -161,7 +161,7 @@ Item {
 
                     Text {
                         visible: !root.narrow
-                        text: "蓝点表示已安排任务"
+                        text: "圆点表示已安排任务"
                         color: Tone.muted
                         font.family: Tone.font
                         font.pixelSize: 11
